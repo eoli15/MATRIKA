@@ -1,0 +1,346 @@
+import customtkinter as ctk
+import numpy as np
+
+class OperacionesMatricesFrame(ctk.CTkFrame):
+    def __init__(self, master, menu_command=None, **kwargs):
+        super().__init__(master, **kwargs)
+        
+        self.menu_command = menu_command
+        
+        # --- Configuración de Layout y Adaptabilidad ---
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(5, weight=1) 
+
+        # --- Fila 0: Título y Botón de Menú ---
+        ctk.CTkLabel(self, text="🧮 Operaciones con Matrices y Vectores (N x M)", 
+                     font=ctk.CTkFont(size=18, weight="bold")).grid(row=0, column=0, padx=20, pady=10, sticky="w")
+        
+        if self.menu_command:
+            ctk.CTkButton(self, text="🏠 Menú Principal", command=lambda: self.menu_command("dashboard")).grid(
+                row=0, column=0, padx=20, pady=10, sticky="e"
+            )
+        
+        # --- Frame Principal de Entradas y Controles (Fila 1) ---
+        self.controls_frame = ctk.CTkFrame(self)
+        self.controls_frame.grid(row=1, column=0, padx=20, pady=10, sticky="ew")
+        self.controls_frame.grid_columnconfigure(0, weight=1)
+        self.controls_frame.grid_columnconfigure(1, weight=1)
+
+        # --- Sub-Frame Matriz A (Columna 0) ---
+        frame_a_data = self._create_matrix_control_frame(self.controls_frame, "Matriz A:", 0)
+        self.matrix_frame_a = frame_a_data['matrix_frame']
+        self.scalar_entry_a = frame_a_data['scalar_entry'] 
+        self.entries_a = []
+        self.mat_a_dims = (2, 2)
+        
+        # --- Sub-Frame Matriz B (Columna 1) ---
+        frame_b_data = self._create_matrix_control_frame(self.controls_frame, "Matriz B (Opcional):", 1)
+        self.matrix_frame_b = frame_b_data['matrix_frame']
+        self.scalar_entry_b = frame_b_data['scalar_entry'] 
+        self.entries_b = []
+        self.mat_b_dims = (2, 2)
+        
+        self.generar_celdas(self.matrix_frame_a, self.entries_a, 2, 2, "A")
+        self.generar_celdas(self.matrix_frame_b, self.entries_b, 2, 2, "B")
+
+        # --- Botones de Operaciones (Fila 3) ---
+        self.ops_frame = ctk.CTkFrame(self)
+        self.ops_frame.grid(row=3, column=0, padx=20, pady=10, sticky="w") 
+
+        # Operación Combinada de Suma/Resta con Escalares
+        ctk.CTkButton(self.ops_frame, text="k₁A + k₂B (Suma)", command=lambda: self.operate("Suma Combinada")).pack(side="left", padx=5)
+        ctk.CTkButton(self.ops_frame, text="k₁A - k₂B (Resta)", command=lambda: self.operate("Resta Combinada")).pack(side="left", padx=5)
+        
+        # Multiplicación y Operaciones Unarias Clásicas (Matriz A)
+        ctk.CTkButton(self.ops_frame, text="A × B", command=lambda: self.operate("Multiplicacion")).pack(side="left", padx=(15, 5))
+        ctk.CTkButton(self.ops_frame, text="Transpuesta de A", command=lambda: self.operate("Transpuesta A")).pack(side="left", padx=5)
+        ctk.CTkButton(self.ops_frame, text="Inversa de A", command=lambda: self.operate("Inversa A")).pack(side="left", padx=5)
+        ctk.CTkButton(self.ops_frame, text="Dependencia Lineal", command=lambda: self.operate("Dependencia")).pack(side="left", padx=5)
+        
+        # Botones unarios de B
+        ctk.CTkButton(self.ops_frame, text="Transpuesta de B", command=lambda: self.operate("Transpuesta B")).pack(side="left", padx=(15, 5))
+        ctk.CTkButton(self.ops_frame, text="Inversa de B", command=lambda: self.operate("Inversa B")).pack(side="left", padx=5)
+        
+        # --- NUEVO BOTÓN DE IDENTIDAD ---
+        ctk.CTkButton(self.ops_frame, text="Identidad (A)", command=lambda: self.operate("Identidad A")).pack(side="left", padx=(15, 5))
+        # --------------------------------
+
+        # --- Área de Resultados (Fila 4) ---
+        ctk.CTkLabel(self, text="🔍 Pasos y Resultado:", font=ctk.CTkFont(weight="bold")).grid(row=4, column=0, padx=20, pady=5, sticky="w")
+        self.steps_textbox = ctk.CTkTextbox(self, width=800, height=350)
+        self.steps_textbox.grid(row=5, column=0, padx=20, pady=10, sticky="nsew")
+
+    def _create_matrix_control_frame(self, parent_frame, label_text, col):
+        """Crea el contenedor con inputs de filas/columnas, el campo de escalar local y los botones unarios."""
+        main_frame = ctk.CTkFrame(parent_frame)
+        main_frame.grid(row=0, column=col, padx=10, pady=10, sticky="nsew")
+        
+        ctk.CTkLabel(main_frame, text=label_text, font=ctk.CTkFont(weight="bold")).grid(row=0, column=0, columnspan=4, padx=5, pady=5, sticky="w")
+
+        # Controles de Dimensión
+        ctk.CTkLabel(main_frame, text="Filas (m):").grid(row=1, column=0, padx=5, pady=2, sticky="w")
+        rows_entry = ctk.CTkEntry(main_frame, width=40)
+        rows_entry.insert(0, "2")
+        rows_entry.grid(row=1, column=1, padx=5, pady=2, sticky="w")
+        
+        ctk.CTkLabel(main_frame, text="Cols (n):").grid(row=1, column=2, padx=5, pady=2, sticky="w")
+        cols_entry = ctk.CTkEntry(main_frame, width=40)
+        cols_entry.insert(0, "2")
+        cols_entry.grid(row=1, column=3, padx=5, pady=2, sticky="w")
+        
+        # Botón Generar
+        btn = ctk.CTkButton(main_frame, text="Generar", command=lambda: self._trigger_generate(rows_entry, cols_entry, main_frame, col))
+        btn.grid(row=2, column=0, columnspan=4, padx=5, pady=5, sticky="ew")
+
+        # Frame para las celdas de la matriz
+        matrix_frame = ctk.CTkFrame(main_frame)
+        matrix_frame.grid(row=3, column=0, columnspan=4, padx=5, pady=5)
+        
+        # --- CAMPO DE ESCALAR LOCAL (Fila 4) ---
+        scalar_sub_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        scalar_sub_frame.grid(row=4, column=0, columnspan=4, padx=5, pady=(10, 5), sticky="w")
+        
+        ctk.CTkLabel(scalar_sub_frame, text="Escalar (k):").pack(side="left", padx=5)
+        scalar_entry = ctk.CTkEntry(scalar_sub_frame, width=80)
+        scalar_entry.insert(0, "1") 
+        scalar_entry.pack(side="left", padx=5)
+        # ----------------------------
+        
+        # --- BOTONES DE OPERACIÓN UNARIA LOCAL (Fila 5) ---
+        op_unaria_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
+        op_unaria_frame.grid(row=5, column=0, columnspan=4, padx=5, pady=5, sticky="w")
+        
+        mat_id = "A" if col == 0 else "B"
+
+        ctk.CTkButton(op_unaria_frame, text=f"k + {mat_id}", command=lambda: self.operate(f"Escalar Suma {mat_id}")).pack(side="left", padx=5) 
+        ctk.CTkButton(op_unaria_frame, text=f"k × {mat_id}", command=lambda: self.operate(f"Escalar Multi {mat_id}")).pack(side="left", padx=5)
+        ctk.CTkButton(op_unaria_frame, text=f"k - {mat_id}", command=lambda: self.operate(f"Escalar Resta {mat_id}")).pack(side="left", padx=5)
+
+        return {'main_frame': main_frame, 'matrix_frame': matrix_frame, 'rows_entry': rows_entry, 'cols_entry': cols_entry, 'col_index': col, 'scalar_entry': scalar_entry}
+
+    def _trigger_generate(self, rows_entry, cols_entry, main_frame, col_index):
+        """Función de callback para el botón Generar."""
+        try:
+            rows = int(rows_entry.get())
+            cols = int(cols_entry.get())
+            
+            if rows < 1 or cols < 1 or rows > 6 or cols > 6:
+                raise ValueError("Filas/Cols debe estar entre 1 y 6.")
+                
+            matrix_frame = [w for w in main_frame.winfo_children() if w.grid_info().get('row') == 3][0]
+
+            if col_index == 0:
+                self.mat_a_dims = (rows, cols)
+                self.generar_celdas(matrix_frame, self.entries_a, rows, cols, "A")
+            else:
+                self.mat_b_dims = (rows, cols)
+                self.generar_celdas(matrix_frame, self.entries_b, rows, cols, "B")
+                
+        except ValueError as e:
+            self.steps_textbox.delete("1.0", "end")
+            self.steps_textbox.insert("end", f"❌ Error de dimensión o valor: {e}")
+        except IndexError:
+             self.steps_textbox.insert("end", f"❌ Error interno: No se encontró el frame de la matriz.")
+
+    def generar_celdas(self, matrix_frame, entries_list, rows, cols, mat_name):
+        """Limpia el frame de una matriz y crea celdas de entrada."""
+        for widget in matrix_frame.winfo_children():
+            widget.destroy()
+        entries_list.clear() 
+        
+        for i in range(rows):
+            row_entries = []
+            for j in range(cols):
+                entry = ctk.CTkEntry(matrix_frame, width=40, justify='center')
+                entry.insert(0, "0")
+                entry.grid(row=i, column=j, padx=1, pady=1)
+                row_entries.append(entry)
+            entries_list.append(row_entries)
+            
+    
+    def _parse_matrix(self, entries_list):
+        """Lee los valores de las celdas de una matriz específica y forma la matriz NumPy."""
+        if not entries_list:
+            return None
+        
+        matrix_data = []
+        try:
+            for row in entries_list:
+                row_data = [float(entry.get()) for entry in row]
+                matrix_data.append(row_data)
+            return np.array(matrix_data)
+        except ValueError:
+            raise ValueError("Todos los campos de la matriz deben contener números válidos.")
+
+    def operate(self, op):
+        """Ejecuta la operación matricial seleccionada y muestra el resultado paso a paso."""
+        self.steps_textbox.delete("1.0", "end")
+        
+        try:
+            A = self._parse_matrix(self.entries_a)
+            B = self._parse_matrix(self.entries_b)
+            
+            scalar_a = float(self.scalar_entry_a.get())
+            scalar_b = float(self.scalar_entry_b.get())
+
+            if op not in ["Dependencia", "Transpuesta A", "Inversa A", "Transpuesta B", "Inversa B", "Identidad A"] and A is None: 
+                raise ValueError("Debe ingresar la Matriz A.")
+            
+            if op in ["Suma Combinada", "Resta Combinada", "Multiplicacion", "Escalar Suma B", "Escalar Multi B", "Escalar Resta B", "Transpuesta B", "Inversa B"] and B is None:
+                raise ValueError(f"La operación {op} requiere que la Matriz B sea ingresada.")
+            
+
+            self.steps_textbox.insert("end", f"--- OPERACIÓN: {op} ---\n\n")
+            
+            # --- Lógica de Operaciones ---
+            
+            if op in ["Suma Combinada", "Resta Combinada"]:
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}) [k₁={scalar_a}]:\n{A}\n")
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}) [k₂={scalar_b}]:\n{B}\n")
+
+                if A.shape != B.shape: 
+                    raise ValueError(f"Las matrices deben tener las mismas dimensiones para sumarse/restarse. A es {A.shape}, B es {B.shape}")
+                
+                R_A = scalar_a * A
+                R_B = scalar_b * B
+                
+                self.steps_textbox.insert("end", f"1. Calcular R₁ = k₁A:\n{R_A}\n")
+                self.steps_textbox.insert("end", f"2. Calcular R₂ = k₂B:\n{R_B}\n")
+
+                if op == "Suma Combinada":
+                    R = R_A + R_B
+                    op_symbol = '+'
+                else: 
+                    R = R_A - R_B
+                    op_symbol = '-'
+                
+                self.steps_textbox.insert("end", f"3. Calcular R = R₁ {op_symbol} R₂.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado ({scalar_a}A {op_symbol} {scalar_b}B):\n{R}\n")
+
+
+            elif op == "Multiplicacion":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}):\n{A}\n")
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}):\n{B}\n")
+                
+                if A.shape[1] != B.shape[0]: 
+                    raise ValueError(f"Columnas de A ({A.shape[1]}) deben ser igual a Filas de B ({B.shape[0]})")
+                
+                R = np.dot(A, B)
+                self.steps_textbox.insert("end", f"Paso: R = A × B (Producto Punto).\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+
+            # --- OPERACIONES UNARIAS CON ESCALAR ---
+            
+            elif op == "Escalar Suma A":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}) [k={scalar_a}]:\n{A}\n")
+                R = scalar_a + A 
+                self.steps_textbox.insert("end", f"Paso: R = k + A. Cada elemento de A se suma al escalar {scalar_a}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+
+            elif op == "Escalar Suma B":
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}) [k={scalar_b}]:\n{B}\n")
+                R = scalar_b + B 
+                self.steps_textbox.insert("end", f"Paso: R = k + B. Cada elemento de B se suma al escalar {scalar_b}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+
+            elif op == "Escalar Multi A":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}) [k={scalar_a}]:\n{A}\n")
+                R = A * scalar_a
+                self.steps_textbox.insert("end", f"Paso: R = k × A. Cada elemento de A se multiplica por {scalar_a}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+
+            elif op == "Escalar Multi B":
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}) [k={scalar_b}]:\n{B}\n")
+                R = B * scalar_b
+                self.steps_textbox.insert("end", f"Paso: R = k × B. Cada elemento de B se multiplica por {scalar_b}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+                
+            elif op == "Escalar Resta A":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}) [k={scalar_a}]:\n{A}\n")
+                R = scalar_a - A 
+                self.steps_textbox.insert("end", f"Paso: R = k - A. Cada elemento de A se resta del escalar {scalar_a}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+
+            elif op == "Escalar Resta B":
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}) [k={scalar_b}]:\n{B}\n")
+                R = scalar_b - B 
+                self.steps_textbox.insert("end", f"Paso: R = k - B. Cada elemento de B se resta del escalar {scalar_b}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado:\n{R}\n")
+                
+            # --- OPERACIONES UNARIAS CLÁSICAS ---
+
+            elif op == "Transpuesta A":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}):\n{A}\n")
+                R = np.transpose(A)
+                self.steps_textbox.insert("end", f"Paso: R = Aᵀ. Las filas de A se convierten en columnas.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado (Aᵀ):\n{R}\n")
+                
+            elif op == "Transpuesta B": 
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}):\n{B}\n")
+                R = np.transpose(B)
+                self.steps_textbox.insert("end", f"Paso: R = Bᵀ. Las filas de B se convierten en columnas.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado (Bᵀ):\n{R}\n")
+
+            elif op == "Inversa A":
+                self.steps_textbox.insert("end", f"Matriz A ({A.shape[0]}x{A.shape[1]}):\n{A}\n")
+                if A.shape[0] != A.shape[1]: 
+                    raise ValueError("La matriz A debe ser cuadrada (n=m) para calcular la inversa.")
+                
+                DetA = np.linalg.det(A)
+                self.steps_textbox.insert("end", f"Paso 1: Calcular Det(A) = {DetA:.4f}\n")
+                
+                if abs(DetA) < 1e-9:
+                    self.steps_textbox.insert("end", "❌ La matriz A es singular (Det ≈ 0) y no tiene inversa.")
+                    return
+                
+                R = np.linalg.inv(A)
+                self.steps_textbox.insert("end", f"Paso 2: Calcular la Inversa (A⁻¹).\n")
+                self.steps_textbox.insert("end", f"✅ Resultado (A⁻¹):\n{R}\n")
+
+            elif op == "Inversa B": 
+                self.steps_textbox.insert("end", f"Matriz B ({B.shape[0]}x{B.shape[1]}):\n{B}\n")
+                if B.shape[0] != B.shape[1]: 
+                    raise ValueError("La matriz B debe ser cuadrada (n=m) para calcular la inversa.")
+                
+                DetB = np.linalg.det(B)
+                self.steps_textbox.insert("end", f"Paso 1: Calcular Det(B) = {DetB:.4f}\n")
+                
+                if abs(DetB) < 1e-9:
+                    self.steps_textbox.insert("end", "❌ La matriz B es singular (Det ≈ 0) y no tiene inversa.")
+                    return
+                
+                R = np.linalg.inv(B)
+                self.steps_textbox.insert("end", f"Paso 2: Calcular la Inversa (B⁻¹).\n")
+                self.steps_textbox.insert("end", f"✅ Resultado (B⁻¹):\n{R}\n")
+
+            elif op == "Identidad A":
+                if A is None:
+                    raise ValueError("La Matriz A debe estar definida para obtener su dimensión.")
+                if A.shape[0] != A.shape[1]: 
+                    raise ValueError("La matriz A debe ser cuadrada para generar la identidad de su tamaño.")
+                    
+                N_dim = A.shape[0]
+                R = np.identity(N_dim)
+                self.steps_textbox.insert("end", f"Paso: Generar la Matriz Identidad I de dimensión {N_dim}.\n")
+                self.steps_textbox.insert("end", f"✅ Resultado (I):\n{R}\n")
+                
+            elif op == "Dependencia":
+                self.steps_textbox.insert("end", f"Matriz A (Vectores/Filas):\n{A}\n")
+                V = A 
+                rank = np.linalg.matrix_rank(V)
+                num_vectors = V.shape[0] 
+                
+                self.steps_textbox.insert("end", f"1. Número de vectores (n): {num_vectors}\n")
+                self.steps_textbox.insert("end", f"2. Rango de la matriz (Rank): {rank}\n")
+                
+                if rank < num_vectors:
+                    self.steps_textbox.insert("end", "\n✅ El conjunto es **LINEALMENTE DEPENDIENTE** (Rank < n).")
+                else:
+                    self.steps_textbox.insert("end", "\n❌ El conjunto es **LINEALMENTE INDEPENDIENTE** (Rank = n).")
+
+        except ValueError as ve:
+            self.steps_textbox.insert("end", f"❌ Error de Validación: {ve}")
+        except np.linalg.LinAlgError:
+            self.steps_textbox.insert("end", "❌ Error de Cálculo: Error en el cálculo matricial o matriz singular.")
+        except Exception as e:
+            self.steps_textbox.insert("end", f"❌ Error inesperado: {type(e).__name__}: {e}")
